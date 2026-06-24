@@ -1,0 +1,23 @@
+[
+  {
+    "case_id": "rag_basic_001",
+    "question": "什么是 RAG？",
+    "history": [],
+    "expected_standalone_query_keywords": ["RAG"],
+    "expected_relevant_chunk_ids": ["doc1_000000"],
+    "expected_answer_keywords": ["检索", "生成"],
+    "notes": "示例数据；请按本地已索引语料替换 expected_relevant_chunk_ids。"
+  },
+  {
+    "case_id": "rag_followup_001",
+    "question": "它有什么优点？",
+    "history": [
+      {"role": "user", "content": "RAG 是什么？"},
+      {"role": "assistant", "content": "RAG 是检索增强生成。"}
+    ],
+    "expected_standalone_query_keywords": ["RAG", "优点"],
+    "expected_relevant_chunk_ids": [],
+    "expected_answer_keywords": [],
+    "notes": "用于观察 query condensation；空期望项不会计入对应命中率。"
+  }
+]

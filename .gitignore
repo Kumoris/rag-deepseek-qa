@@ -1,0 +1,22 @@
+﻿.env
+.env.docker
+.venv/
+__pycache__/
+.pytest_cache/
+*.pyc
+
+node_modules/
+dist/
+.vite/
+
+# Ignore runtime data, but keep directory placeholders.
+data/**
+!data/.gitkeep
+!data/**/
+!data/**/.gitkeep
+
+evals/eval_results*.json
+
+*.db
+
+.DS_Store
