@@ -111,3 +111,20 @@ def test_parse_bad_pdf_returns_pdf_parse_error(client, temp_document_settings):
     assert detail["status"] == "failed"
     assert detail["parse_error"] == "PDF_PARSE_ERROR"
 
+
+def test_visual_parse_error_does_not_leak_paths(client, temp_document_settings):
+    temp_document_settings.pdf_parse_backend = "visual"
+    response = client.post(
+        "/api/documents/upload",
+        files={"file": ("doc.pdf", b"%PDF fake", "application/pdf")},
+    )
+    document_id = response.json()["document_id"]
+
+    parse_response = client.post(f"/api/documents/{document_id}/parse")
+    body = parse_response.json()
+
+    assert parse_response.status_code == 400
+    assert body["error_code"] == "VISUAL_PARSER_NOT_CONFIGURED"
+    assert "PDF-Extract-Kit" not in str(body)
+    assert str(temp_document_settings.upload_path) not in str(body)
+

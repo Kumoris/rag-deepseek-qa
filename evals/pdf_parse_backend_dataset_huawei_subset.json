@@ -1,0 +1,37 @@
+{
+  "documents": [
+    {
+      "document_id": "huawei_annual_report_2025_subset",
+      "path": "evals/samples/华为2025财报_ab前5页.pdf",
+      "category": "annual_report_subset",
+      "expected_parse_keywords": ["华为", "2025", "年度报告", "人工智能", "销售收入"],
+      "notes": "华为 2025 财报抽页样本，覆盖封面、正文、目录、关键业务数据表和董事长致辞。"
+    }
+  ],
+  "cases": [
+    {
+      "case_id": "huawei_subset_company_001",
+      "document_id": "huawei_annual_report_2025_subset",
+      "question": "这份报告是哪家公司发布的？",
+      "expected_source_keywords": ["华为"],
+      "expected_answer_keywords": ["华为"],
+      "notes": "验证报告主体是否被正确解析并进入检索。"
+    },
+    {
+      "case_id": "huawei_subset_ai_001",
+      "document_id": "huawei_annual_report_2025_subset",
+      "question": "报告中提到人工智能带来了什么趋势？",
+      "expected_source_keywords": ["人工智能"],
+      "expected_answer_keywords": ["人工智能"],
+      "notes": "验证正文段落中的 AI 相关内容是否可检索并用于回答。"
+    },
+    {
+      "case_id": "huawei_subset_table_001",
+      "document_id": "huawei_annual_report_2025_subset",
+      "question": "关键业务进展页面提到了哪些年度对比数据？",
+      "expected_source_keywords": ["销售收入"],
+      "expected_answer_keywords": ["销售收入"],
+      "notes": "验证表格/密集排版区域是否能进入检索和回答。"
+    }
+  ]
+}

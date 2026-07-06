@@ -218,6 +218,29 @@ Compose 使用：
 
 FastAPI 的上传大小检查不是网关限制；真实生产部署还需在 Nginx、API gateway 或负载均衡器设置上传上限。
 
+## PDF-Extract-Kit 视觉解析
+
+默认 PDF 解析仍使用 `pypdf`。如需用 PDF-Extract-Kit 处理扫描件、公式或视觉版式丰富的 PDF，先单独安装并下载 PDF-Extract-Kit 模型，然后配置：
+
+```env
+PDF_PARSE_BACKEND=visual
+VISUAL_PDF_PYTHON=python
+VISUAL_PDF_EXTRACT_KIT_DIR=C:\path\to\PDF-Extract-Kit
+VISUAL_PDF_TIMEOUT_SECONDS=900
+```
+
+`PDF_PARSE_BACKEND=auto` 只在 `VISUAL_PDF_EXTRACT_KIT_DIR` 配置完整时使用视觉解析，否则回退 `pypdf`。PDF-Extract-Kit 依赖较重，默认不塞进后端镜像；需要容器内运行时，应把工具目录和模型权重挂载进 backend 容器。
+
+对比实验：
+
+```powershell
+.\backend\.venv\Scripts\python.exe evals\run_pdf_parse_backend_eval.py `
+  --dataset evals\pdf_parse_backend_dataset.json `
+  --visual-pdf-extract-kit-dir C:\path\to\PDF-Extract-Kit
+```
+
+把样本 PDF 放到 `evals/samples/` 并更新 dataset 里的期望关键词。输出写入 `evals/results/pdf_parse_backend_pypdf.json`、`evals/results/pdf_parse_backend_visual.json` 和 `evals/results/pdf_parse_backend_comparison.md`。
+
 ## 测试
 
 后端：

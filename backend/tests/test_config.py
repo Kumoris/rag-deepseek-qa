@@ -30,6 +30,15 @@ def test_settings_defaults_are_available():
     assert settings.app_name == "DeepSeek RAG QA"
     assert settings.app_version == "0.1.0"
     assert settings.env == "development"
+    assert settings.pdf_parse_backend == "pypdf"
+    assert settings.visual_pdf_python == "python"
+    assert settings.visual_pdf_extract_kit_path is None
+
+
+def test_visual_pdf_extract_kit_path_resolves_relative_paths():
+    settings = Settings(visual_pdf_extract_kit_dir="./PDF-Extract-Kit")
+
+    assert settings.visual_pdf_extract_kit_path == PROJECT_ROOT / "PDF-Extract-Kit"
 
 
 def test_settings_path_properties_use_project_root():

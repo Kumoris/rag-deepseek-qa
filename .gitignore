@@ -16,6 +16,8 @@ data/**
 !data/**/.gitkeep
 
 evals/eval_results*.json
+evals/results/
+evals/samples/*.pdf
 
 *.db
 

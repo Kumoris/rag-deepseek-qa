@@ -43,6 +43,7 @@ Indexing 时写入 `possible_prompt_injection` boolean。旧索引缺失该字�
 ## 测试
 
 ```powershell
+.venv\Scripts\Activate.ps1
 .\.venv\Scripts\python.exe -m pytest
 ```
 

@@ -61,6 +61,11 @@ class Settings(BaseSettings):
 
     max_upload_size_mb: int = Field(default=20, gt=0)
 
+    pdf_parse_backend: Literal["pypdf", "visual", "auto"] = "pypdf"
+    visual_pdf_python: str = "python"
+    visual_pdf_extract_kit_dir: str = ""
+    visual_pdf_timeout_seconds: int = Field(default=900, gt=0)
+
     chunk_size: int = Field(default=800, gt=0)
     chunk_overlap: int = Field(default=120, ge=0)
 
@@ -99,6 +104,11 @@ class Settings(BaseSettings):
     @property
     def upload_path(self) -> Path:
         return resolve_project_path(self.upload_dir)
+
+    @property
+    def visual_pdf_extract_kit_path(self) -> Path | None:
+        value = self.visual_pdf_extract_kit_dir.strip()
+        return resolve_project_path(value) if value else None
 
     @property
     def parsed_path(self) -> Path:

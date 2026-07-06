@@ -1,0 +1,29 @@
+{
+  "documents": [
+    {
+      "document_id": "huawei_annual_report_2025",
+      "path": "evals/samples/华为2025财报.pdf",
+      "category": "annual_report",
+      "expected_parse_keywords": ["华为", "2025", "年度报告"],
+      "notes": "已放入的年度报告样本；用于对比 pypdf 文本层提取和 PDF-Extract-Kit 视觉解析。"
+    }
+  ],
+  "cases": [
+    {
+      "case_id": "huawei_company_001",
+      "document_id": "huawei_annual_report_2025",
+      "question": "这份报告是哪家公司发布的？",
+      "expected_source_keywords": ["华为"],
+      "expected_answer_keywords": ["华为"],
+      "notes": "验证报告主体是否被正确解析并进入检索。"
+    },
+    {
+      "case_id": "huawei_ai_001",
+      "document_id": "huawei_annual_report_2025",
+      "question": "报告中提到人工智能带来了什么趋势？",
+      "expected_source_keywords": ["人工智能"],
+      "expected_answer_keywords": ["人工智能"],
+      "notes": "验证关键正文段落的检索和回答质量。"
+    }
+  ]
+}

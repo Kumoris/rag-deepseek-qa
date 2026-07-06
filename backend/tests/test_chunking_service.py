@@ -65,6 +65,16 @@ def test_split_blank_text_returns_no_chunks():
     assert split_text_into_chunks("   \n", chunk_size=2, chunk_overlap=0) == []
 
 
+def test_visual_markdown_chunks_prefer_blocks():
+    parsed = make_parsed_document([(1, "# 标题\n\n短段落\n\nabcdefghijklmnopqrstuvwxyz")])
+    parsed.parser = "visual_pdf_extract_kit"
+
+    chunked = chunk_parsed_document(parsed_document=parsed, chunk_size=12, chunk_overlap=2)
+
+    assert chunked.chunks[0].text == "# 标题\n\n短段落"
+    assert chunked.chunks[1].text == "abcdefghijkl"
+
+
 def test_chunk_parsed_document_per_page_and_stable_ids():
     parsed = make_parsed_document([(1, "abcdefghij"), (2, "   "), (3, "klmnop")])
     chunked = chunk_parsed_document(parsed_document=parsed, chunk_size=4, chunk_overlap=1)
