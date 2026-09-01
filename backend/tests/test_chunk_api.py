@@ -105,7 +105,7 @@ def test_chunk_missing_parsed_json_marks_failed(client, temp_document_settings):
 
     assert response.status_code == 404
     assert response.json()["error_code"] == "PARSED_DOCUMENT_NOT_FOUND"
-    assert detail["status"] == "failed"
+    assert detail["status"] == "uploaded"
     assert detail["chunk_error"] == "PARSED_DOCUMENT_NOT_FOUND"
 
 
@@ -130,7 +130,7 @@ def test_chunk_empty_text_marks_failed(client, temp_document_settings):
 
     assert response.status_code == 422
     assert response.json()["error_code"] == "CHUNKS_EMPTY"
-    assert detail["status"] == "failed"
+    assert detail["status"] == "uploaded"
     assert detail["chunk_error"] == "CHUNKS_EMPTY"
 
 

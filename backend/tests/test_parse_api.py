@@ -71,7 +71,7 @@ def test_parse_missing_upload_file_marks_failed(client, temp_document_settings):
 
     assert response.status_code == 404
     assert response.json()["error_code"] == "DOCUMENT_FILE_NOT_FOUND"
-    assert detail["status"] == "failed"
+    assert detail["status"] == "uploaded"
     assert detail["parse_error"] == "DOCUMENT_FILE_NOT_FOUND"
 
 
@@ -84,7 +84,7 @@ def test_parse_empty_text_marks_failed(client, temp_document_settings):
 
     assert response.status_code == 422
     assert response.json()["error_code"] == "PARSED_TEXT_EMPTY"
-    assert detail["status"] == "failed"
+    assert detail["status"] == "uploaded"
     assert detail["parse_error"] == "PARSED_TEXT_EMPTY"
 
 
@@ -108,6 +108,5 @@ def test_parse_bad_pdf_returns_pdf_parse_error(client, temp_document_settings):
 
     assert parse_response.status_code == 400
     assert parse_response.json()["error_code"] == "PDF_PARSE_ERROR"
-    assert detail["status"] == "failed"
+    assert detail["status"] == "uploaded"
     assert detail["parse_error"] == "PDF_PARSE_ERROR"
-

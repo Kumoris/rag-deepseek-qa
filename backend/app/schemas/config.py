@@ -25,3 +25,9 @@ class PublicConfigResponse(BaseModel):
     query_condense_model: str
 
     has_deepseek_api_key: bool
+    rag_log_content_enabled: bool
+    rag_logs_api_enabled: bool
+    rag_allow_unsafe_sources: bool
+    rag_require_valid_citations: bool
+    retrieval_max_distance: float | None
+    rerank_min_score: float | None

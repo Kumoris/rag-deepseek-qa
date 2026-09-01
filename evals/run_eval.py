@@ -70,6 +70,7 @@ def validate_dataset(value: Any) -> list[dict[str, Any]]:
         raise ValueError("Eval dataset must be a JSON array.")
     required = {
         "case_id": str,
+        "answerable": bool,
         "question": str,
         "history": list,
         "expected_standalone_query_keywords": list,
@@ -83,6 +84,10 @@ def validate_dataset(value: Any) -> list[dict[str, Any]]:
             for key, expected_type in required.items()
         ):
             raise ValueError("Eval dataset case schema is invalid.")
+        if case["answerable"] and not case["expected_relevant_chunk_ids"]:
+            raise ValueError("Answerable cases must provide expected relevant chunk IDs.")
+        if not case["answerable"] and case["expected_relevant_chunk_ids"]:
+            raise ValueError("Unanswerable cases must not provide relevant chunk IDs.")
     return value
 
 
@@ -127,12 +132,30 @@ def evaluate_case(
         usage = _safe_usage(rag.get("usage"))
         return {
             "case_id": case["case_id"],
+            "answerable": case["answerable"],
             "standalone_query": standalone_query,
             "answer": str(rag.get("answer", ""))[:4000],
             "source_chunk_ids": [
                 item["chunk_id"]
                 for item in sources
                 if isinstance(item, dict) and isinstance(item.get("chunk_id"), str)
+            ],
+            "retrieval_candidates": [
+                {
+                    "chunk_id": item.get("chunk_id"),
+                    "retrieval_distance": item.get("retrieval_distance"),
+                }
+                for item in candidates
+                if isinstance(item, dict)
+            ],
+            "final_sources": [
+                {
+                    "chunk_id": item.get("chunk_id"),
+                    "retrieval_distance": item.get("retrieval_distance"),
+                    "rerank_score": item.get("rerank_score"),
+                }
+                for item in sources
+                if isinstance(item, dict)
             ],
             "query_rewrite_hit": keyword_hit(
                 standalone_query,
@@ -154,6 +177,7 @@ def evaluate_case(
         status = getattr(getattr(exc, "response", None), "status_code", None)
         return {
             "case_id": case.get("case_id"),
+            "answerable": case.get("answerable"),
             "standalone_query": None,
             "error": {
                 "code": "EVAL_REQUEST_FAILED",

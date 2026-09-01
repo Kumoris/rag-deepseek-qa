@@ -95,8 +95,17 @@ class RagLogService:
         return RagLogRecord(
             log_id=str(uuid4()),
             created_at=datetime.now(timezone.utc).isoformat(),
-            original_question=response.original_question,
-            standalone_query=response.standalone_query,
+            content_logged=self.settings.rag_log_content_enabled,
+            original_question=(
+                response.original_question
+                if self.settings.rag_log_content_enabled
+                else None
+            ),
+            standalone_query=(
+                response.standalone_query
+                if self.settings.rag_log_content_enabled
+                else None
+            ),
             query_was_rewritten=response.query_was_rewritten,
             retrieval_top_n=response.retrieval_top_n,
             rerank_top_k=response.rerank_top_k,
@@ -115,13 +124,21 @@ class RagLogService:
             ],
             final_source_ids=[source.source_id for source in response.sources],
             final_chunk_ids=[source.chunk_id for source in response.sources],
-            final_source_previews=[
-                source.text_preview[
-                    : self.settings.rag_logs_max_source_preview_chars
+            final_source_previews=(
+                [
+                    source.text_preview[
+                        : self.settings.rag_logs_max_source_preview_chars
+                    ]
+                    for source in response.sources
                 ]
-                for source in response.sources
-            ],
-            answer=response.answer[: self.settings.rag_logs_max_answer_chars],
+                if self.settings.rag_log_content_enabled
+                else []
+            ),
+            answer=(
+                response.answer[: self.settings.rag_logs_max_answer_chars]
+                if self.settings.rag_log_content_enabled
+                else None
+            ),
             model=response.model,
             usage=self._safe_usage(response.usage),
             latency_ms=response.latency_ms,

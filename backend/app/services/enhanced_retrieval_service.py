@@ -10,6 +10,17 @@ from app.services.reranker_service import build_dense_fallback_results, dedupe_w
 from app.services.retrieval_service import RetrievalService
 
 
+RETRIEVAL_DISTANCE_THRESHOLD_FILTERED = "RETRIEVAL_DISTANCE_THRESHOLD_FILTERED"
+RERANK_SCORE_THRESHOLD_FILTERED = "RERANK_SCORE_THRESHOLD_FILTERED"
+RAG_NO_SOURCE_PASSED_QUALITY_GATE = "RAG_NO_SOURCE_PASSED_QUALITY_GATE"
+RAG_SOURCE_POSSIBLE_PROMPT_INJECTION_EXCLUDED = (
+    "RAG_SOURCE_POSSIBLE_PROMPT_INJECTION_EXCLUDED"
+)
+RAG_SOURCE_PROMPT_INJECTION_SCAN_MISSING_EXCLUDED = (
+    "RAG_SOURCE_PROMPT_INJECTION_SCAN_MISSING_EXCLUDED"
+)
+
+
 class EnhancedRetrievalService:
     def __init__(
         self,
@@ -34,16 +45,63 @@ class EnhancedRetrievalService:
         warnings = list(dense_result.warnings)
         used_reranker = False
         reranked_results = []
+        eligible_candidates = list(dense_result.candidates)
+        quality_filtered = False
 
-        if not dense_result.candidates:
+        if not self.settings.rag_allow_unsafe_sources:
+            unsafe_values = [
+                candidate.metadata.get("possible_prompt_injection")
+                for candidate in eligible_candidates
+            ]
+            if any(value is True for value in unsafe_values):
+                warnings.append(RAG_SOURCE_POSSIBLE_PROMPT_INJECTION_EXCLUDED)
+            if any(not isinstance(value, bool) for value in unsafe_values):
+                warnings.append(RAG_SOURCE_PROMPT_INJECTION_SCAN_MISSING_EXCLUDED)
+            eligible_candidates = [
+                candidate
+                for candidate in eligible_candidates
+                if candidate.metadata.get("possible_prompt_injection") is False
+            ]
+
+        if self.settings.retrieval_max_distance is not None:
+            before_count = len(eligible_candidates)
+            eligible_candidates = [
+                candidate
+                for candidate in eligible_candidates
+                if candidate.retrieval_distance <= self.settings.retrieval_max_distance
+            ]
+            if len(eligible_candidates) != before_count:
+                quality_filtered = True
+                warnings.append(RETRIEVAL_DISTANCE_THRESHOLD_FILTERED)
+
+        if not eligible_candidates:
             reranked_results = []
         elif not use_rerank:
-            reranked_results = build_dense_fallback_results(dense_result.candidates, rerank_top_k)
+            reranked_results = build_dense_fallback_results(eligible_candidates, rerank_top_k)
         else:
-            rerank_result = self.reranker_service.rerank(request.query, dense_result.candidates, rerank_top_k)
+            rerank_result = self.reranker_service.rerank(
+                request.query,
+                eligible_candidates,
+                rerank_top_k,
+            )
             reranked_results = rerank_result.reranked_results
             used_reranker = rerank_result.used_reranker
             warnings.extend(rerank_result.warnings)
+
+        if used_reranker and self.settings.rerank_min_score is not None:
+            before_count = len(reranked_results)
+            reranked_results = [
+                result
+                for result in reranked_results
+                if result.rerank_score is not None
+                and result.rerank_score >= self.settings.rerank_min_score
+            ]
+            if len(reranked_results) != before_count:
+                quality_filtered = True
+                warnings.append(RERANK_SCORE_THRESHOLD_FILTERED)
+
+        if quality_filtered and not reranked_results:
+            warnings.append(RAG_NO_SOURCE_PASSED_QUALITY_GATE)
 
         return EnhancedRetrievalSearchResponse(
             query=request.query,

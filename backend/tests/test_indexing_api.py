@@ -30,13 +30,19 @@ class FakeChromaService:
     def __init__(self):
         self.upserts = []
         self.deleted = []
+        self.ids = []
 
     def upsert_chunks(self, **kwargs):
         self.upserts.append(kwargs)
+        self.ids = kwargs["ids"]
 
     def delete_document(self, document_id):
         self.deleted.append(document_id)
+        self.ids = []
         return 1
+
+    def get_document_ids(self, document_id):
+        return self.ids
 
 
 @pytest.fixture
@@ -129,7 +135,7 @@ def test_index_document_api(client, temp_indexing_app):
     data = response.json()
     assert data["document_id"] == DOC_ID
     assert data["status"] == "indexed"
-    assert data["collection"] == "rag_chunks"
+    assert data["collection"] == "rag_chunks_v2"
     assert data["embedding_model"] == "BAAI/bge-m3"
     assert data["embedding_dimension"] == EXPECTED_BGE_M3_DENSE_DIMENSION
     assert data["indexed_chunk_count"] == 1

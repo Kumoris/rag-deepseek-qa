@@ -37,20 +37,37 @@ class FakeEmbeddingService:
 
 
 class FakeChromaService:
-    def __init__(self, *, fail_upsert=False):
+    def __init__(self, *, fail_delete=False, fail_upsert=False, fail_read=False, fail_verify=False):
+        self.fail_delete = fail_delete
         self.fail_upsert = fail_upsert
+        self.fail_read = fail_read
+        self.fail_verify = fail_verify
         self.upserts = []
         self.deleted = []
         self.delete_count = 0
+        self.ids = {"stale-id"}
 
     def upsert_chunks(self, **kwargs) -> None:
         if self.fail_upsert:
             raise AppError("Chroma failed.", 503, "CHROMA_UPSERT_FAILED")
         self.upserts.append(kwargs)
+        self.ids.update(kwargs["ids"])
 
     def delete_document(self, document_id: str) -> int:
+        if self.fail_delete:
+            raise AppError("Chroma delete failed.", 503, "CHROMA_DELETE_FAILED")
         self.deleted.append(document_id)
+        self.ids.clear()
         return self.delete_count
+
+    def get_document_ids(self, document_id: str) -> list[str]:
+        if self.fail_read:
+            raise AppError(
+                "Chroma read failed.", 503, "CHROMA_DOCUMENT_IDS_READ_FAILED"
+            )
+        if self.fail_verify:
+            return []
+        return sorted(self.ids)
 
 
 @pytest.fixture
@@ -151,6 +168,7 @@ def test_index_document_upserts_chunks_and_updates_metadata(settings):
     assert result.status == "indexed"
     assert result.collection == CHROMA_COLLECTION_NAME
     assert result.indexed_chunk_count == 2
+    assert chroma.deleted == [DOC_ID]
     upsert = chroma.upserts[0]
     assert upsert["ids"] == [f"{DOC_ID}_000000", f"{DOC_ID}_000001"]
     assert upsert["documents"] == ["chunk 0", "chunk 1"]
@@ -180,6 +198,7 @@ def test_index_document_upserts_chunks_and_updates_metadata(settings):
     assert updated.indexed_chunk_count == 2
     assert updated.embedding_model == "BAAI/bge-m3"
     assert updated.index_error is None
+    assert chroma.ids == {f"{DOC_ID}_000000", f"{DOC_ID}_000001"}
 
 
 def test_index_marks_possible_prompt_injection(settings):
@@ -261,6 +280,77 @@ def test_chroma_upsert_failure_does_not_mark_indexed(settings):
     assert exc_info.value.error_code == "CHROMA_UPSERT_FAILED"
     assert document.status != "indexed"
     assert document.index_error == "CHROMA_UPSERT_FAILED"
+
+
+@pytest.mark.parametrize(
+    ("chroma", "expected_error"),
+    [
+        (FakeChromaService(fail_delete=True), "CHROMA_DELETE_FAILED"),
+        (
+            FakeChromaService(fail_read=True),
+            "CHROMA_DOCUMENT_IDS_READ_FAILED",
+        ),
+    ],
+)
+def test_chroma_replacement_stage_failures_are_fail_closed(
+    settings, chroma, expected_error
+):
+    store = DocumentStore(settings.documents_metadata_file)
+    add_document(store, status="indexed")
+    save_chunks(settings)
+
+    with pytest.raises(AppError) as error:
+        make_service(settings, chroma=chroma).index_document(DOC_ID)
+
+    document = store.get_document(DOC_ID)
+    assert error.value.error_code == expected_error
+    assert document.status == "chunked"
+    assert document.vector_collection is None
+    assert document.index_error == expected_error
+
+
+def test_index_verification_failure_is_fail_closed(settings):
+    store = DocumentStore(settings.documents_metadata_file)
+    add_document(store, status="indexed")
+    save_chunks(settings)
+    service = make_service(settings, chroma=FakeChromaService(fail_verify=True))
+
+    with pytest.raises(AppError) as error:
+        service.index_document(DOC_ID)
+
+    document = store.get_document(DOC_ID)
+    assert error.value.error_code == "CHROMA_INDEX_VERIFY_FAILED"
+    assert document.status == "chunked"
+    assert document.vector_collection is None
+
+
+def test_metadata_update_failure_does_not_leave_indexed_status(settings):
+    store = DocumentStore(settings.documents_metadata_file)
+    add_document(store)
+    save_chunks(settings)
+    original_update = store.update_document
+
+    def fail_indexed_update(document_id, updates):
+        if updates.get("status") == "indexed":
+            raise AppError("Metadata failed.", 500, "DOCUMENT_STORE_ERROR")
+        return original_update(document_id, updates)
+
+    store.update_document = fail_indexed_update
+    service = VectorIndexService(
+        settings=settings,
+        document_store=store,
+        embedding_service=FakeEmbeddingService(),
+        chroma_service=FakeChromaService(),
+    )
+
+    with pytest.raises(AppError) as error:
+        service.index_document(DOC_ID)
+
+    document = store.get_document(DOC_ID)
+    assert error.value.error_code == "DOCUMENT_STORE_ERROR"
+    assert document.status == "chunked"
+    assert document.vector_collection is None
+    assert document.index_error == "DOCUMENT_STORE_ERROR"
 
 
 def test_index_batches_more_than_embedding_limit(settings):

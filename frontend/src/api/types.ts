@@ -26,6 +26,12 @@ export interface PublicConfig {
   query_condense_history_turns: number
   query_condense_model: string
   has_deepseek_api_key: boolean
+  rag_log_content_enabled: boolean
+  rag_logs_api_enabled: boolean
+  rag_allow_unsafe_sources: boolean
+  rag_require_valid_citations: boolean
+  retrieval_max_distance: number | null
+  rerank_min_score: number | null
 }
 
 export interface DocumentRecord {
@@ -178,4 +184,25 @@ export interface ChatOptions {
   rerank_top_k: number
   use_rerank: boolean
   use_query_condense: boolean
+}
+
+export interface RagLogRecord {
+  log_id: string
+  created_at: string
+  content_logged: boolean
+  original_question: string | null
+  standalone_query: string | null
+  answer: string | null
+  final_source_previews: string[]
+  candidate_chunk_ids: string[]
+  retrieval_distances: Array<number | null>
+  reranked_chunk_ids: string[]
+  rerank_scores: Array<number | null>
+  final_source_ids: string[]
+  final_chunk_ids: string[]
+  warnings: string[]
+  model: string | null
+  usage: Record<string, unknown> | null
+  latency_ms: number
+  conversation_id: string | null
 }

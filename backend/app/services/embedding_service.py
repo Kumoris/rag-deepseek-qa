@@ -3,11 +3,11 @@
 import threading
 from typing import Any
 
-from app.core.config import Settings, get_settings
+from app.core.config import SUPPORTED_EMBEDDING_DIMENSION, Settings, get_settings
 from app.core.exceptions import AppError
 
 
-EXPECTED_BGE_M3_DENSE_DIMENSION = 1024
+EXPECTED_BGE_M3_DENSE_DIMENSION = SUPPORTED_EMBEDDING_DIMENSION
 MAX_EMBEDDING_BATCH_SIZE = 128
 
 
@@ -134,5 +134,4 @@ def get_embedding_service(settings: Settings | None = None) -> EmbeddingService:
                 _embedding_service = EmbeddingService(resolved_settings.embedding_model)
 
     return _embedding_service
-
 

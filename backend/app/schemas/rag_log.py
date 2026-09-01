@@ -8,8 +8,9 @@ from pydantic import BaseModel, Field
 class RagLogRecord(BaseModel):
     log_id: str
     created_at: str
-    original_question: str
-    standalone_query: str
+    content_logged: bool
+    original_question: str | None = None
+    standalone_query: str | None = None
     query_was_rewritten: bool
     retrieval_top_n: int
     rerank_top_k: int
@@ -23,7 +24,7 @@ class RagLogRecord(BaseModel):
     final_source_ids: list[str]
     final_chunk_ids: list[str]
     final_source_previews: list[str]
-    answer: str
+    answer: str | None = None
     model: str | None
     usage: dict[str, Any] | None
     latency_ms: int

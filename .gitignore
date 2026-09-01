@@ -16,6 +16,7 @@ data/**
 !data/**/.gitkeep
 
 evals/eval_results*.json
+evals/threshold_calibration*.json
 
 *.db
 

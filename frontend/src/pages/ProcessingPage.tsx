@@ -52,6 +52,13 @@ export function ProcessingPage() {
 
   async function run(operation: Operation) {
     if (!selectedId) return
+    const invalidatesDownstream =
+      (operation === "parse" && selected?.status !== "uploaded")
+      || (operation === "chunk" && ["chunked", "indexed"].includes(selected?.status || ""))
+    if (
+      invalidatesDownstream
+      && !window.confirm("重新处理会使现有下游切分或索引失效，确认继续？")
+    ) return
     setActiveOperation(operation)
     try {
       const response = operation === "parse"
@@ -70,6 +77,8 @@ export function ProcessingPage() {
   }
 
   const selected = documents.find((document) => document.document_id === selectedId)
+  const canChunk = selected ? ["parsed", "chunked", "indexed"].includes(selected.status) : false
+  const canIndex = selected ? ["chunked", "indexed"].includes(selected.status) : false
 
   return (
     <>
@@ -111,10 +120,10 @@ export function ProcessingPage() {
           <LoadingButton className="secondary-button" disabled={!selectedId || activeOperation !== null} loading={activeOperation === "parse"} onClick={() => void run("parse")} type="button">
             <Braces size={17} /> Parse
           </LoadingButton>
-          <LoadingButton className="secondary-button" disabled={!selectedId || activeOperation !== null} loading={activeOperation === "chunk"} onClick={() => void run("chunk")} type="button">
+          <LoadingButton className="secondary-button" disabled={!canChunk || activeOperation !== null} loading={activeOperation === "chunk"} onClick={() => void run("chunk")} type="button">
             <Scissors size={17} /> Chunk
           </LoadingButton>
-          <LoadingButton className="primary-button" disabled={!selectedId || activeOperation !== null} loading={activeOperation === "index"} onClick={() => void run("index")} type="button">
+          <LoadingButton className="primary-button" disabled={!canIndex || activeOperation !== null} loading={activeOperation === "index"} onClick={() => void run("index")} type="button">
             <DatabaseZap size={17} /> Index
           </LoadingButton>
         </div>

@@ -61,15 +61,13 @@ def register_exception_handlers(app: FastAPI, settings: Settings) -> None:
 
     @app.exception_handler(Exception)
     async def generic_error_handler(request: Request, exc: Exception) -> JSONResponse:
-        detail = "Internal server error"
-        if settings.env == "development":
-            detail = redact_sensitive_text(str(exc), sensitive_values)
-
+        content = {
+            "error_code": "INTERNAL_SERVER_ERROR",
+            "message": "Internal server error",
+        }
+        if settings.expose_internal_error_detail:
+            content["detail"] = redact_sensitive_text(str(exc), sensitive_values)
         return JSONResponse(
             status_code=500,
-            content={
-                "error_code": "INTERNAL_SERVER_ERROR",
-                "message": "Internal server error",
-                "detail": detail,
-            },
+            content=content,
         )

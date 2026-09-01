@@ -2,8 +2,6 @@
 
 from functools import lru_cache
 from pathlib import Path
-from typing import Literal
-
 from pydantic import Field, SecretStr, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
@@ -20,6 +18,8 @@ def find_project_root(marker: str = ".env.example") -> Path:
 
 PROJECT_ROOT = find_project_root()
 ENV_FILE = PROJECT_ROOT / ".env"
+SUPPORTED_EMBEDDING_MODEL = "BAAI/bge-m3"
+SUPPORTED_EMBEDDING_DIMENSION = 1024
 
 
 def resolve_project_path(path_value: str | Path) -> Path:
@@ -36,10 +36,7 @@ class Settings(BaseSettings):
     deepseek_api_key: SecretStr | None = None
     deepseek_base_url: str = "https://api.deepseek.com"
     deepseek_chat_model: str = "deepseek-v4-flash"
-    deepseek_thinking_type: Literal["enabled", "disabled"] = "disabled"
-    deepseek_reasoning_effort: str = "high"
-
-    embedding_model: str = "BAAI/bge-m3"
+    embedding_model: str = SUPPORTED_EMBEDDING_MODEL
     reranker_model: str = "BAAI/bge-reranker-v2-m3"
 
     chroma_persist_dir: str = "./data/chroma"
@@ -53,6 +50,8 @@ class Settings(BaseSettings):
     conversation_messages_default_limit: int = 100
     conversation_messages_max_limit: int = 200
     rag_logs_enabled: bool = True
+    rag_log_content_enabled: bool = False
+    rag_logs_api_enabled: bool = False
     rag_logs_path: str = "data/logs/rag_logs.jsonl"
     rag_logs_max_answer_chars: int = 4000
     rag_logs_max_source_preview_chars: int = 300
@@ -67,6 +66,8 @@ class Settings(BaseSettings):
     retrieval_top_n: int = Field(default=20, gt=0)
     rerank_top_k: int = Field(default=5, gt=0)
     rerank_enabled: bool = True
+    retrieval_max_distance: float | None = Field(default=None, ge=0)
+    rerank_min_score: float | None = None
 
     query_condense_enabled: bool = True
     query_condense_history_turns: int = Field(default=6, ge=0)
@@ -77,6 +78,10 @@ class Settings(BaseSettings):
 
     query_condense_temperature: float = Field(default=0.0, ge=0, le=2)
     query_condense_max_tokens: int = Field(default=256, gt=0)
+
+    rag_allow_unsafe_sources: bool = False
+    rag_require_valid_citations: bool = True
+    expose_internal_error_detail: bool = False
 
     backend_cors_origins: str = "http://localhost:5173,http://127.0.0.1:5173"
 
@@ -91,6 +96,11 @@ class Settings(BaseSettings):
     def validate_related_settings(self) -> Settings:
         if self.chunk_size <= self.chunk_overlap:
             raise ValueError("chunk_size must be greater than chunk_overlap")
+        if self.embedding_model != SUPPORTED_EMBEDDING_MODEL:
+            raise ValueError(
+                f"embedding_model must be {SUPPORTED_EMBEDDING_MODEL}; "
+                "use a versioned collection before changing embedding models"
+            )
         return self
     @property
     def chroma_persist_path(self) -> Path:
@@ -162,7 +172,6 @@ def ensure_runtime_directories(settings: Settings) -> None:
 @lru_cache
 def get_settings() -> Settings:
     return Settings()
-
 
 
 

@@ -1,6 +1,7 @@
 [
   {
     "case_id": "rag_basic_001",
+    "answerable": true,
     "question": "什么是 RAG？",
     "history": [],
     "expected_standalone_query_keywords": ["RAG"],
@@ -10,6 +11,7 @@
   },
   {
     "case_id": "rag_followup_001",
+    "answerable": false,
     "question": "它有什么优点？",
     "history": [
       {"role": "user", "content": "RAG 是什么？"},

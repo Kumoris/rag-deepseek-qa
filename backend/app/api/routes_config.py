@@ -43,4 +43,10 @@ def get_public_config() -> PublicConfigResponse:
         query_condense_history_turns=settings.query_condense_history_turns,
         query_condense_model=settings.query_condense_model,
         has_deepseek_api_key=has_secret(settings.deepseek_api_key),
+        rag_log_content_enabled=settings.rag_log_content_enabled,
+        rag_logs_api_enabled=settings.rag_logs_api_enabled,
+        rag_allow_unsafe_sources=settings.rag_allow_unsafe_sources,
+        rag_require_valid_citations=settings.rag_require_valid_citations,
+        retrieval_max_distance=settings.retrieval_max_distance,
+        rerank_min_score=settings.rerank_min_score,
     )

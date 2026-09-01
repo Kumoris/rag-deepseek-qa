@@ -14,6 +14,7 @@ from app.services.rag_answer_service import (
     QUERY_CONDENSE_DISABLED_BY_REQUEST,
     RAG_ANSWER_CITATION_INVALID,
     RAG_ANSWER_MISSING_CITATION,
+    RAG_ANSWER_REJECTED_INVALID_CITATION,
     RAG_NO_USABLE_SOURCES,
     UNABLE_ANSWER,
     RagAnswerService,
@@ -276,6 +277,8 @@ def test_sources_citations_and_truncation():
     assert "[1]" in prompt
     assert len(prompt.split("内容:\n", 1)[1].split("\n\n请基于", 1)[0]) == 1200
     assert RAG_ANSWER_MISSING_CITATION in response.warnings
+    assert RAG_ANSWER_REJECTED_INVALID_CITATION in response.warnings
+    assert response.answer == UNABLE_ANSWER
     assert "embeddings" not in str(response.model_dump())
 
 
@@ -283,6 +286,8 @@ def test_invalid_citation_warning_and_answer_failures():
     service = make_service(chat=FakeChat(FakeChatResult("引用不存在。[99]")))
     response = service.answer(RagChatRequest(question="q", use_query_condense=False))
     assert RAG_ANSWER_CITATION_INVALID in response.warnings
+    assert RAG_ANSWER_REJECTED_INVALID_CITATION in response.warnings
+    assert response.answer == UNABLE_ANSWER
 
     with pytest.raises(AppError) as failed:
         make_service(chat=FakeChat(exc=RuntimeError("boom"))).answer(RagChatRequest(question="q", use_query_condense=False))
@@ -292,4 +297,20 @@ def test_invalid_citation_warning_and_answer_failures():
         make_service(chat=FakeChat(FakeChatResult("   "))).answer(RagChatRequest(question="q", use_query_condense=False))
     assert empty.value.error_code == "RAG_ANSWER_EMPTY"
 
+
+def test_citation_gate_can_be_disabled_and_fixed_unable_answer_needs_no_citation():
+    permissive = make_service(
+        app_settings=settings(rag_require_valid_citations=False),
+        chat=FakeChat(FakeChatResult("没有引用的回答")),
+    ).answer(RagChatRequest(question="q", use_query_condense=False))
+    assert permissive.answer == "没有引用的回答"
+    assert RAG_ANSWER_MISSING_CITATION in permissive.warnings
+    assert RAG_ANSWER_REJECTED_INVALID_CITATION not in permissive.warnings
+
+    unable = make_service(chat=FakeChat(FakeChatResult(UNABLE_ANSWER))).answer(
+        RagChatRequest(question="q", use_query_condense=False)
+    )
+    assert unable.answer == UNABLE_ANSWER
+    assert RAG_ANSWER_MISSING_CITATION not in unable.warnings
+    assert RAG_ANSWER_REJECTED_INVALID_CITATION not in unable.warnings
 

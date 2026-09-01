@@ -3,11 +3,24 @@
 import sys
 from types import SimpleNamespace
 
-from app.services.chroma_service import CHROMA_COLLECTION_NAME, CHROMA_SPACE, ChromaService
+import pytest
+
+from app.core.exceptions import AppError
+from app.services.chroma_service import (
+    CHROMA_COLLECTION_NAME,
+    CHROMA_SCHEMA_VERSION,
+    CHROMA_SPACE,
+    ChromaService,
+)
 
 
 class FakeCollection:
-    metadata = {"hnsw:space": CHROMA_SPACE}
+    metadata = {
+        "hnsw:space": CHROMA_SPACE,
+        "schema_version": CHROMA_SCHEMA_VERSION,
+        "embedding_model": "BAAI/bge-m3",
+        "embedding_dimension": 1024,
+    }
 
     def __init__(self):
         self.upsert_kwargs = None
@@ -45,7 +58,7 @@ def test_chroma_service_creates_cosine_collection_without_default_embedding(monk
     service.get_collection()
 
     assert client.collection_kwargs["name"] == CHROMA_COLLECTION_NAME
-    assert client.collection_kwargs["metadata"] == {"hnsw:space": CHROMA_SPACE}
+    assert client.collection_kwargs["metadata"] == collection.metadata
     assert client.collection_kwargs["embedding_function"] is None
 
 
@@ -78,3 +91,26 @@ def test_chroma_service_delete_gets_ids_then_deletes(monkeypatch, tmp_path):
 
     assert deleted_count == 2
     assert collection.deleted_ids == ["chunk-1", "chunk-2"]
+
+
+@pytest.mark.parametrize(
+    ("field", "value"),
+    [
+        ("schema_version", 1),
+        ("embedding_model", "other/model"),
+        ("embedding_dimension", 768),
+        ("hnsw:space", "l2"),
+    ],
+)
+def test_chroma_service_rejects_collection_schema_mismatch(
+    monkeypatch, tmp_path, field, value
+):
+    collection = FakeCollection()
+    collection.metadata = {**collection.metadata, field: value}
+    client = FakeClient(collection)
+    monkeypatch.setitem(sys.modules, "chromadb", SimpleNamespace(PersistentClient=lambda path: client))
+
+    with pytest.raises(AppError) as error:
+        ChromaService(tmp_path).get_collection()
+
+    assert error.value.error_code == "CHROMA_COLLECTION_SCHEMA_MISMATCH"
