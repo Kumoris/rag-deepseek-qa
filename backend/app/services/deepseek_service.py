@@ -106,7 +106,7 @@ def chat_completion(
 ) -> DeepSeekChatResult:
     settings = settings or get_settings()
     model = model or settings.deepseek_chat_model
-    thinking_type = thinking_type or settings.deepseek_thinking_type
+    thinking_type = thinking_type or "disabled"
 
     _validate_messages(messages)
 

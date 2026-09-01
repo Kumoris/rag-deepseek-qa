@@ -24,6 +24,7 @@ QUERY_CONDENSE_DISABLED_BY_REQUEST = "QUERY_CONDENSE_DISABLED_BY_REQUEST"
 RAG_NO_USABLE_SOURCES = "RAG_NO_USABLE_SOURCES"
 RAG_ANSWER_CITATION_INVALID = "RAG_ANSWER_CITATION_INVALID"
 RAG_ANSWER_MISSING_CITATION = "RAG_ANSWER_MISSING_CITATION"
+RAG_ANSWER_REJECTED_INVALID_CITATION = "RAG_ANSWER_REJECTED_INVALID_CITATION"
 RAG_SOURCE_POSSIBLE_PROMPT_INJECTION = "RAG_SOURCE_POSSIBLE_PROMPT_INJECTION"
 RAG_SOURCE_PROMPT_INJECTION_SCAN_MISSING = "RAG_SOURCE_PROMPT_INJECTION_SCAN_MISSING"
 NO_RETRIEVAL_RESULTS = "NO_RETRIEVAL_RESULTS"
@@ -148,7 +149,13 @@ class RagAnswerService:
         answer = self._clean_answer(str(raw_answer))
         if not answer:
             raise AppError("RAG answer is empty.", 502, "RAG_ANSWER_EMPTY")
-        warnings.extend(self._citation_warnings(answer, sources))
+        citation_warnings = (
+            [] if answer == UNABLE_ANSWER else self._citation_warnings(answer, sources)
+        )
+        warnings.extend(citation_warnings)
+        if self.settings.rag_require_valid_citations and citation_warnings:
+            answer = UNABLE_ANSWER
+            warnings.append(RAG_ANSWER_REJECTED_INVALID_CITATION)
 
         return self._response(
             answer=answer,
@@ -325,7 +332,6 @@ class RagAnswerService:
     def _truncate(self, text: str, limit: int) -> str:
         value = text if isinstance(text, str) else ""
         return value[:limit]
-
 
 
 

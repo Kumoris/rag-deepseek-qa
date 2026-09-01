@@ -6,7 +6,7 @@ services:
     env_file:
       - .env.docker
     ports:
-      - "8000:8000"
+      - "127.0.0.1:8000:8000"
     volumes:
       - rag_data:/app/data
       - hf_cache:/root/.cache/huggingface
@@ -20,7 +20,7 @@ services:
     depends_on:
       - backend
     ports:
-      - "5173:5173"
+      - "127.0.0.1:5173:5173"
 
 volumes:
   rag_data:

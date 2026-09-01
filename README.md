@@ -4,7 +4,7 @@
 
 ## 技术栈
 
-- Python 3.10+、FastAPI、Pydantic v2
+- Python 3.11、FastAPI、Pydantic v2
 - React、Vite、TypeScript
 - DeepSeek OpenAI-compatible API
 - `BAAI/bge-m3`、`BAAI/bge-reranker-v2-m3`
@@ -18,8 +18,8 @@ DeepSeek 官方文档：<https://api-docs.deepseek.com/zh-cn/>
 
 ```powershell
 Set-Location backend
-py -3 -m venv .venv
-.\.venv\Scripts\python.exe -m pip install -r requirements.txt
+py -3.11 -m venv .venv
+.\.venv\Scripts\python.exe -m pip install -r requirements.lock.txt
 .\.venv\Scripts\python.exe -m uvicorn app.main:app --host 127.0.0.1 --port 8000 --reload
 ```
 
@@ -33,6 +33,8 @@ pnpm run dev
 ```
 
 前端默认打开 `http://localhost:5173`，后端为 `http://localhost:8000`。
+
+`backend/requirements.txt` 是直接依赖声明；`backend/requirements.lock.txt` 是从干净 Python 3.11 解析出的部署与 CI 锁定文件。
 
 ## 配置与路径
 
@@ -79,9 +81,15 @@ upload -> parse -> chunk -> index -> retrieve -> rerank -> answer
 
 Chunking 使用 page 内字符窗口，默认 `CHUNK_SIZE=800`、`CHUNK_OVERLAP=120`，单位不是 token。Chunk ID 稳定为 `{document_id}_{chunk_index:06d}`。
 
+状态严格表示最高有效阶段：`uploaded -> parsed -> chunked -> indexed`。Parse/Chunk 在内存计算成功后才替换旧产物；计算失败只写 `parse_error`/`chunk_error`，已有 parsed、chunks 和索引保持可用。成功重新 Parse 会让 chunks/index 失效，成功重新 Chunk 会让 index 失效。
+
 ## Embedding、检索与重排
 
 `BAAI/bge-m3` 只生成 normalized dense vector，维度固定为 1024。Chroma collection 固定使用 cosine distance，并显式接收后端生成的 embedding，不使用 Chroma 默认 embedding function。
+
+collection 固定为 `rag_chunks_v2`，metadata 固定为 schema v2、`BAAI/bge-m3`、1024 维、cosine；不匹配会返回 `CHROMA_COLLECTION_SCHEMA_MISMATCH`。项目不接受其他 embedding 模型配置。
+
+索引替换采用 fail-closed：先生成并校验全部 embedding，再删除该文档旧向量、写入完整 chunk 集合并回读核对 ID。任一步失败都不会返回 indexed，文档状态回退为 `chunked` 并记录 `index_error`。
 
 - `retrieval_distance`：越小越相似。
 - `rerank_score`：CrossEncoder raw score，越大越相关。
@@ -125,6 +133,8 @@ Invoke-RestMethod -Uri "http://127.0.0.1:8000/api/chat/rag" -Method Post -Conten
 
 回答只允许引用 final sources，引用格式为 `[1]`、`[2]`。没有可用来源时不调用 DeepSeek，返回“根据已提供资料无法确定”。
 
+默认 `RAG_REQUIRE_VALID_CITATIONS=true`：非固定无法回答文本必须至少有一个合法引用，缺失、越界或混合非法引用会使答案被替换为固定无法回答文本，不会追加第二次 LLM 调用。Query condensation 和 RAG answer 固定使用 non-thinking；项目不再接受 thinking 环境配置。
+
 ## 会话持久化
 
 `POST /api/conversations` 创建会话。向 `/api/chat/rag` 传入 `conversation_id` 时，后端从 SQLite 读取最近历史并原子保存本轮 user/assistant 消息；此时不能同时传非空 request history。
@@ -145,12 +155,16 @@ Step 14 前端包含：首页、文档、文档处理、RAG 问答、会话历�
 data/logs/rag_logs.jsonl
 ```
 
-只读 API：
+只读 API（默认关闭）：
 
 - `GET /api/logs/rag?limit=50&offset=0`
 - `GET /api/logs/rag/{log_id}`
 
-日志保存 query、候选/重排 ID 与分数、截断后的 answer/source preview、token usage、warnings 和安全标记计数。不保存完整 prompt、完整 context、embedding、API key、raw SDK response、traceback 或服务器绝对路径。
+默认 `RAG_LOG_CONTENT_ENABLED=false`，日志只保存 log/conversation ID、候选与最终 chunk ID、distance、rerank score、token、latency、model、warning 和安全计数。`original_question`、`standalone_query`、`answer` 为 `null`，`final_source_previews` 为空数组，且 `content_logged=false`。
+
+显式设置 `RAG_LOG_CONTENT_ENABLED=true` 才保存截断后的问题、改写 query、answer 和 source preview。仍不保存完整 prompt/context、embedding、API key、raw SDK response、traceback 或服务器绝对路径。
+
+默认 `RAG_LOGS_API_ENABLED=false`，两个日志读取接口返回 404 `RAG_LOGS_API_DISABLED`。只在本机确有读取需求时显式开启。
 
 `final_source_ids`、`final_chunk_ids`、`final_source_previews` 按顺序对齐；preview 使用 `RAG_LOGS_MAX_SOURCE_PREVIEW_CHARS` 截断。
 
@@ -175,6 +189,16 @@ Before-rerank 指标会先调用 `/api/chat/rag`，再严格使用其返回的 `
 
 输出包含 query rewrite、before/after retrieval、rerank improvement、answer keyword、latency 和 token 指标。空期望或缺失值记为 `null`，聚合 rate 时跳过。
 
+评测样例必须包含 `answerable: bool`：可回答样例必须给出相关 chunk ID，不可回答样例必须为空。完成代表性标注后可运行阈值校准：
+
+```powershell
+.\backend\.venv\Scripts\python.exe evals\calibrate_thresholds.py `
+  --results evals\eval_results.json `
+  --output evals\threshold_calibration.json
+```
+
+工具以“至少一个最终来源通过”为预测，最大化 answerable/unanswerable macro-F1。少于 30 个可回答和 30 个不可回答样例时只输出分布及 `INSUFFICIENT_CALIBRATION_DATA`，不会推荐阈值；工具始终只输出建议，不修改 `.env`。当前示例集不足，因此 `RETRIEVAL_MAX_DISTANCE` 和 `RERANK_MIN_SCORE` 默认均未配置。
+
 ## Prompt Injection Scan
 
 Indexing 阶段使用轻量关键词规则扫描 `chunk.text`，只写入布尔 metadata：
@@ -183,9 +207,9 @@ Indexing 阶段使用轻量关键词规则扫描 `chunk.text`，只写入布尔 
 possible_prompt_injection=true|false
 ```
 
-命中不会删除 chunk、阻断 retrieval 或阻断 answer。Final sources 中存在风险标记时返回 `RAG_SOURCE_POSSIBLE_PROMPT_INJECTION`；字段缺失或不是 boolean 时返回 `RAG_SOURCE_PROMPT_INJECTION_SCAN_MISSING`。
+默认 `RAG_ALLOW_UNSAFE_SOURCES=false`。命中或缺少扫描标记的候选仍保留在 dense retrieval diagnostics 中，但会在 rerank 和答案上下文前剔除，并返回对应 warning。全部来源被剔除时不调用 DeepSeek。
 
-字段缺失表示“未扫描”，不表示安全。Step 15C 之前已索引的数据必须重新执行 index 才能获得扫描标记。系统不会返回命中的具体关键词。
+字段缺失表示“未扫描”，不表示安全。旧索引数据必须重新执行 index 才能获得扫描标记。系统不会返回命中的具体关键词。
 
 ## Docker Compose
 
@@ -209,6 +233,8 @@ Compose 使用：
 
 - `rag_data:/app/data` 保存 uploads、parsed、chunks、Chroma、SQLite 和 logs。
 - `hf_cache:/root/.cache/huggingface` 保存模型缓存。
+
+Compose 的宿主机端口固定绑定 `127.0.0.1:8000` 与 `127.0.0.1:5173`，后端只运行一个 Uvicorn worker。该部署是本地单用户边界；若要监听局域网或公网，必须先增加共享 Bearer token 或由反向代理提供鉴权，不能只修改 bind 地址。
 
 前端 bundle 只接收 `VITE_API_BASE_URL`，不包含 DeepSeek API key。该 URL 必须是浏览器可访问的地址，例如 `http://localhost:8000`，不能写容器内部地址 `http://backend:8000`。
 
@@ -238,6 +264,10 @@ pnpm run build
 
 默认测试不会真实调用 DeepSeek、下载/加载模型、构建 Docker 镜像或写入真实运行数据。
 
+## rag_chunks_v2 升级与回滚
+
+本版本不会读取或删除旧 `rag_chunks` collection。升级前可保留 `data/chroma` 作为回滚副本，然后对每个已有文档重新执行 Parse、Chunk、Index，或在确认源文件完整后依次重新处理全部文档。只有新的 `rag_chunks_v2` 会参与检索；全部文档显示 `indexed` 且索引数量正确后再清理旧 collection。仓库不提供 v1 在线迁移或自动删除。
+
 ## 生产边界
 
-当前未实现用户登录、权限和多用户隔离、streaming、Kubernetes、PostgreSQL/Redis、跨进程日志锁、日志轮转、集中监控 dashboard、OCR 或分布式向量数据库。这些能力应在明确需要时单独设计。
+当前只支持单机、单用户、单 FastAPI worker。未实现用户登录、权限和多用户隔离、streaming、Kubernetes、PostgreSQL/Redis、跨进程日志锁、日志轮转、集中监控 dashboard、OCR 或分布式向量数据库。这些能力应在明确需要时单独设计。

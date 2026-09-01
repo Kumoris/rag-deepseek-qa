@@ -52,12 +52,23 @@ class VectorIndexService:
             self._validate_embeddings(embeddings, len(chunks))
             indexed_at = datetime.now(timezone.utc).isoformat()
 
+            # Replace the complete document index only after all embeddings exist.
+            # A failed replacement is intentionally left unindexed, never stale.
+            self.chroma_service.delete_document(safe_id)
             self.chroma_service.upsert_chunks(
                 ids=[chunk.chunk_id for chunk in chunks],
                 documents=[chunk.text for chunk in chunks],
                 embeddings=embeddings,
                 metadatas=[self._metadata_for_chunk(chunk, indexed_at) for chunk in chunks],
             )
+            expected_ids = {chunk.chunk_id for chunk in chunks}
+            actual_ids = set(self.chroma_service.get_document_ids(safe_id))
+            if actual_ids != expected_ids:
+                raise AppError(
+                    "ChromaDB index verification failed.",
+                    503,
+                    "CHROMA_INDEX_VERIFY_FAILED",
+                )
             self.document_store.update_document(
                 safe_id,
                 {
@@ -111,6 +122,25 @@ class VectorIndexService:
             collection=CHROMA_COLLECTION_NAME,
             deleted_vector_count=deleted_count,
         )
+
+    def invalidate_document_index(self, document_id: str, *, fallback_status: str) -> int | None:
+        safe_id = validate_document_id(document_id)
+        if self.document_store.get_document(safe_id) is None:
+            raise AppError("Document not found.", 404, "DOCUMENT_NOT_FOUND")
+        deleted_count = self.chroma_service.delete_document(safe_id)
+        self.document_store.update_document(
+            safe_id,
+            {
+                "status": fallback_status,
+                "indexed_at": None,
+                "indexed_chunk_count": None,
+                "embedding_model": None,
+                "embedding_dimension": None,
+                "vector_collection": None,
+                "index_error": None,
+            },
+        )
+        return deleted_count
 
     def list_indexed_documents(self) -> IndexedDocumentsResponse:
         documents = [
@@ -203,7 +233,13 @@ class VectorIndexService:
         document = self.document_store.get_document(document_id)
         if document is None:
             return
-        updates = {"index_error": error_code}
-        if document.status == "indexed":
-            updates["status"] = "chunked"
+        updates = {
+            "status": "chunked",
+            "indexed_at": None,
+            "indexed_chunk_count": None,
+            "embedding_model": None,
+            "embedding_dimension": None,
+            "vector_collection": None,
+            "index_error": error_code,
+        }
         self.document_store.update_document(document_id, updates)

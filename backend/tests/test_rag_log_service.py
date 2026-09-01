@@ -66,7 +66,7 @@ def make_response():
     )
 
 
-def test_rag_log_write_is_safe_aligned_and_truncated(tmp_path):
+def test_rag_log_write_defaults_to_metadata_only(tmp_path):
     settings = make_settings(tmp_path)
     service = RagLogService(settings)
     assert not settings.rag_logs_file.exists()
@@ -75,17 +75,36 @@ def test_rag_log_write_is_safe_aligned_and_truncated(tmp_path):
 
     UUID(record.log_id)
     assert settings.rag_logs_file.is_file()
-    assert record.answer == "abcd"
-    assert record.final_source_previews == ["previ", "unkno"]
-    assert len(record.final_source_ids) == len(record.final_chunk_ids) == len(record.final_source_previews)
+    assert record.content_logged is False
+    assert record.original_question is None
+    assert record.standalone_query is None
+    assert record.answer is None
+    assert record.final_source_previews == []
+    assert len(record.final_source_ids) == len(record.final_chunk_ids)
     assert len(record.candidate_chunk_ids) == len(record.retrieval_distances)
     assert len(record.reranked_chunk_ids) == len(record.rerank_scores)
     assert record.usage == {"prompt_tokens": 10, "completion_tokens": 2, "total_tokens": 12}
     assert record.possible_prompt_injection_source_count == 1
     assert record.prompt_injection_scan_missing_source_count == 1
     serialized = settings.rag_logs_file.read_text(encoding="utf-8")
+    assert "abcdefgh" not in serialized
+    assert "preview text" not in serialized
     for forbidden in ("raw_response", "embeddings", "api_key", "traceback"):
         assert forbidden not in serialized.lower()
+
+
+def test_rag_log_content_is_opt_in_and_truncated(tmp_path):
+    service = RagLogService(
+        make_settings(tmp_path, rag_log_content_enabled=True)
+    )
+
+    record = service.write(make_response(), enhanced_response())
+
+    assert record.content_logged is True
+    assert record.original_question == "question"
+    assert record.standalone_query == "standalone"
+    assert record.answer == "abcd"
+    assert record.final_source_previews == ["previ", "unkno"]
 
 
 def test_rag_log_read_skips_invalid_jsonl_line(tmp_path):

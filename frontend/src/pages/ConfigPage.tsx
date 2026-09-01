@@ -19,6 +19,12 @@ export function ConfigPage() {
     ["Rerank Top K", config?.rerank_top_k],
     ["Query Condensation", config ? (config.query_condense_enabled ? "已启用" : "已关闭") : null],
     ["DeepSeek 凭据", config ? (config.has_deepseek_api_key ? "已配置" : "未配置") : null],
+    ["RAG 日志正文", config ? (config.rag_log_content_enabled ? "已启用" : "默认不记录") : null],
+    ["RAG 日志 API", config ? (config.rag_logs_api_enabled ? "已启用" : "默认关闭") : null],
+    ["不安全来源", config ? (config.rag_allow_unsafe_sources ? "允许并警告" : "默认剔除") : null],
+    ["严格引用", config ? (config.rag_require_valid_citations ? "已启用" : "已关闭") : null],
+    ["最大检索距离", config?.retrieval_max_distance ?? "未校准"],
+    ["最小重排分数", config?.rerank_min_score ?? "未校准"],
   ]
 
   return (

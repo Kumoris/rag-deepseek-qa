@@ -42,6 +42,7 @@ def test_eval_retrieval_uses_rag_standalone_query_without_recondensing():
     client = FakeClient()
     case = {
         "case_id": "case",
+        "answerable": False,
         "question": "它有什么优点？",
         "history": [{"role": "user", "content": "RAG 是什么？"}],
         "expected_standalone_query_keywords": ["RAG"],

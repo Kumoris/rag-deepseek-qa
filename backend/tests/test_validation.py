@@ -25,6 +25,6 @@ def test_query_condense_temperature_range():
         Settings(query_condense_temperature=3.0)
 
 
-def test_deepseek_thinking_type_literal():
+def test_embedding_model_is_fixed_to_versioned_collection():
     with pytest.raises(ValidationError):
-        Settings(deepseek_thinking_type="invalid")
+        Settings(embedding_model="another-model")

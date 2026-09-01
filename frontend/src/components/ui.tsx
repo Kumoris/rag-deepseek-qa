@@ -132,13 +132,24 @@ export function LoadingButton({
   )
 }
 
+const warningMessages: Record<string, string> = {
+  RAG_SOURCE_POSSIBLE_PROMPT_INJECTION_EXCLUDED: "已剔除疑似包含提示词注入的来源。",
+  RAG_SOURCE_PROMPT_INJECTION_SCAN_MISSING_EXCLUDED: "已剔除缺少安全扫描标记的来源。",
+  RETRIEVAL_DISTANCE_THRESHOLD_FILTERED: "部分候选未通过检索距离门槛。",
+  RERANK_SCORE_THRESHOLD_FILTERED: "部分候选未通过重排分数门槛。",
+  RAG_NO_SOURCE_PASSED_QUALITY_GATE: "没有来源通过相关性门槛。",
+  RAG_ANSWER_REJECTED_INVALID_CITATION: "模型回答因缺失或包含非法引用而被拒绝。",
+}
+
 export function WarningList({ warnings }: { warnings: string[] }) {
   if (!warnings.length) return null
   return (
     <div className="warning-list">
       <strong><TriangleAlert size={17} /> 提示</strong>
       <ul>
-        {warnings.map((warning) => <li key={warning}>{warning}</li>)}
+        {warnings.map((warning) => (
+          <li key={warning}>{warningMessages[warning] || warning}</li>
+        ))}
       </ul>
     </div>
   )
@@ -210,7 +221,6 @@ export function StatusBadge({ value }: { value: string }) {
       : "neutral"
   return <span className={`status-badge ${tone}`}>{value}</span>
 }
-
 
 
 

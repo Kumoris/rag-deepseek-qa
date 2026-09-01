@@ -91,7 +91,7 @@ def test_retrieval_api_uses_default_top_n(client, temp_retrieval_app):
     assert data["top_n"] == settings.retrieval_top_n
     assert data["embedding_model"] == "BAAI/bge-m3"
     assert data["embedding_dimension"] == EXPECTED_BGE_M3_DENSE_DIMENSION
-    assert data["collection"] == "rag_chunks"
+    assert data["collection"] == "rag_chunks_v2"
     assert data["candidates"][0]["retrieval_distance"] == 0.2
     assert data["candidates"][0]["retrieval_rank"] == 1
     assert data["candidates"][0]["metadata"]["stored_filename"] == "doc1.txt"
@@ -187,6 +187,5 @@ def test_retrieval_api_uses_threadpool(client, monkeypatch):
 
     assert response.status_code == 200
     assert called["threadpool"] is True
-
 
 
