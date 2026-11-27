@@ -7,6 +7,8 @@ from app.core.exceptions import AppError
 from app.schemas.chunk import ChunkedDocument, ChunkMetadata, DocumentChunk
 from app.schemas.parsed_document import ParsedDocument
 
+MARKDOWN_PARSERS = {"visual_pdf_extract_kit", "pypdf_visual_pdf_extract_kit"}
+
 
 @dataclass
 class TextChunkSpan:
@@ -153,7 +155,7 @@ def chunk_parsed_document(
             continue
         splitter = (
             split_markdown_into_chunks
-            if parsed_document.parser == "visual_pdf_extract_kit"
+            if parsed_document.parser in MARKDOWN_PARSERS
             else split_text_into_chunks
         )
         for span in splitter(

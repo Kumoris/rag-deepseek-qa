@@ -65,9 +65,10 @@ def test_split_blank_text_returns_no_chunks():
     assert split_text_into_chunks("   \n", chunk_size=2, chunk_overlap=0) == []
 
 
-def test_visual_markdown_chunks_prefer_blocks():
+@pytest.mark.parametrize("parser", ["visual_pdf_extract_kit", "pypdf_visual_pdf_extract_kit"])
+def test_markdown_chunks_prefer_blocks(parser):
     parsed = make_parsed_document([(1, "# 标题\n\n短段落\n\nabcdefghijklmnopqrstuvwxyz")])
-    parsed.parser = "visual_pdf_extract_kit"
+    parsed.parser = parser
 
     chunked = chunk_parsed_document(parsed_document=parsed, chunk_size=12, chunk_overlap=2)
 

@@ -147,6 +147,53 @@ def test_pdf_auto_without_visual_config_uses_pypdf(tmp_path, monkeypatch):
     assert parsed.parser == "pypdf"
 
 
+def test_pdf_auto_with_visual_config_merges_pypdf_and_visual(tmp_path, monkeypatch):
+    upload_dir = tmp_path / "uploads"
+    upload_dir.mkdir()
+    (upload_dir / "doc.pdf").write_bytes(b"%PDF fake")
+    kit_dir = make_visual_kit(tmp_path)
+    settings = Settings(
+        upload_dir=str(upload_dir),
+        pdf_parse_backend="auto",
+        visual_pdf_extract_kit_dir=str(kit_dir),
+    )
+    monkeypatch.setattr(document_parser, "_pdf_reader_class", lambda: FakeReader)
+
+    def fake_run(command, **kwargs):
+        config = json.loads(Path(command[-1]).read_text(encoding="utf-8"))
+        input_file = next(Path(config["inputs"]).glob("*.pdf"))
+        output_dir = Path(config["outputs"])
+        (output_dir / f"{input_file.stem}.json").write_text(
+            json.dumps(
+                [
+                    {
+                        "layout_dets": [
+                            {"category_type": "title", "text": "标题", "poly": [0, 0]},
+                            {"category_type": "plain text", "text": "视觉 OCR 内容", "poly": [0, 10]},
+                        ]
+                    }
+                ],
+                ensure_ascii=False,
+            ),
+            encoding="utf-8",
+        )
+        return subprocess.CompletedProcess(command, 0)
+
+    monkeypatch.setattr(document_parser.subprocess, "run", fake_run)
+
+    parsed = parse_document_file(
+        document_metadata=make_pdf_metadata(),
+        settings=settings,
+    )
+
+    assert parsed.parser == document_parser.HYBRID_PARSER_NAME
+    assert parsed.page_count == 3
+    assert "one" in parsed.pages[0].text
+    assert "# 标题" in parsed.pages[0].text
+    assert "视觉 OCR 内容" in parsed.pages[0].text
+    assert parsed.pages[2].text == "three"
+
+
 def test_visual_pdf_without_config_is_rejected(tmp_path):
     upload_dir = tmp_path / "uploads"
     upload_dir.mkdir()

@@ -18,6 +18,7 @@ from app.utils.file_utils import ensure_safe_path
 
 
 VISUAL_PARSER_NAME = "visual_pdf_extract_kit"
+HYBRID_PARSER_NAME = "pypdf_visual_pdf_extract_kit"
 logger = logging.getLogger(__name__)
 
 
@@ -91,10 +92,11 @@ def _visual_pdf_paths(settings: Settings) -> tuple[Path, Path] | None:
 def _resolve_pdf_parser(settings: Settings) -> str:
     if settings.pdf_parse_backend == "pypdf":
         return "pypdf"
-    if _visual_pdf_paths(settings) is not None:
-        return VISUAL_PARSER_NAME
+    visual_configured = _visual_pdf_paths(settings) is not None
     if settings.pdf_parse_backend == "auto":
-        return "pypdf"
+        return HYBRID_PARSER_NAME if visual_configured else "pypdf"
+    if visual_configured:
+        return VISUAL_PARSER_NAME
     raise AppError(
         message="Visual PDF parser is not configured.",
         status_code=400,
@@ -360,6 +362,38 @@ def _ensure_non_empty_text(pages: list[ParsedPage]) -> None:
         )
 
 
+def parse_hybrid_pdf_file(file_path: Path, *, settings: Settings) -> list[ParsedPage]:
+    return _merge_pdf_pages(
+        parse_pdf_file(file_path),
+        parse_visual_pdf_file(file_path, settings=settings),
+    )
+
+
+def _merge_pdf_pages(pypdf_pages: list[ParsedPage], visual_pages: list[ParsedPage]) -> list[ParsedPage]:
+    pypdf_by_page = {page.page_number: page for page in pypdf_pages}
+    visual_by_page = {page.page_number: page for page in visual_pages}
+    pages = []
+
+    # ponytail: page-level merge only; add block-level dedupe if duplicate chunks become noisy.
+    for page_number in sorted(pypdf_by_page.keys() | visual_by_page.keys()):
+        parts: list[str] = []
+        for page in (pypdf_by_page.get(page_number), visual_by_page.get(page_number)):
+            if page is not None:
+                _append_unique_page_text(parts, page.text)
+        text = "\n\n".join(parts)
+        pages.append(ParsedPage(page_number=page_number, text=text, char_count=len(text)))
+    return pages
+
+
+def _append_unique_page_text(parts: list[str], text: str) -> None:
+    stripped = text.strip()
+    if not stripped:
+        return
+    normalized = " ".join(stripped.split())
+    if normalized and all(normalized != " ".join(part.split()) for part in parts):
+        parts.append(stripped)
+
+
 def parse_document_file(
     *,
     document_metadata: DocumentMetadata,
@@ -376,11 +410,12 @@ def parse_document_file(
 
     if document_metadata.file_ext == ".pdf":
         parser = _resolve_pdf_parser(settings)
-        pages = (
-            parse_visual_pdf_file(safe_path, settings=settings)
-            if parser == VISUAL_PARSER_NAME
-            else parse_pdf_file(safe_path)
-        )
+        if parser == HYBRID_PARSER_NAME:
+            pages = parse_hybrid_pdf_file(safe_path, settings=settings)
+        elif parser == VISUAL_PARSER_NAME:
+            pages = parse_visual_pdf_file(safe_path, settings=settings)
+        else:
+            pages = parse_pdf_file(safe_path)
     elif document_metadata.file_ext in {".txt", ".md", ".markdown"}:
         parser = "plain_text"
         pages = parse_markdown_file(safe_path)
